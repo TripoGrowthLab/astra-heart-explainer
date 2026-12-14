@@ -84,11 +84,29 @@ body,
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 
+.callout-pill.side-left {
+  transform: translate(0, -50%);
+}
+
+.callout-pill.side-right {
+  transform: translate(-100%, -50%);
+}
+
 .callout-pill:hover,
 .callout-pill.active {
   border-color: var(--accent, var(--heart));
   background: rgba(20, 26, 44, 0.96);
   transform: translate(-50%, -50%) scale(1.06);
+}
+
+.callout-pill.side-left:hover,
+.callout-pill.side-left.active {
+  transform: translate(0, -50%) scale(1.05);
+}
+
+.callout-pill.side-right:hover,
+.callout-pill.side-right.active {
+  transform: translate(-100%, -50%) scale(1.05);
 }
 
 .callout-pill.dimmed {
@@ -298,6 +316,96 @@ body,
 .cta-btn:hover {
   transform: translateY(-1px);
   filter: brightness(1.06);
+}
+
+/* Left Specimen Switcher (Brain / Heart difficulty ladder) */
+.organ-switcher {
+  position: fixed;
+  left: 18px;
+  top: 86px;
+  width: 310px;
+  z-index: 16;
+  padding: 11px 13px;
+  border-radius: 15px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.organ-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.organ-hint {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--tripo);
+  opacity: 0.88;
+}
+
+.organ-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.organ-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.organ-tab:hover {
+  color: var(--text-1);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.organ-tab.active {
+  color: var(--text-1);
+  background: rgba(56, 226, 166, 0.1);
+  border-color: rgba(56, 226, 166, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(56, 226, 166, 0.16);
+}
+
+.organ-tab-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.organ-diff {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+
+.diff-hard {
+  background: rgba(255, 107, 157, 0.18);
+  color: #ff8fb5;
+}
+
+.diff-base {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-2);
 }
 
 /* Left Telemetry Panel */
@@ -765,6 +873,15 @@ body,
 
 /* Responsive */
 @media (max-width: 980px) {
+  .organ-switcher {
+    top: 66px;
+    left: 12px;
+    width: auto;
+    padding: 6px 8px;
+  }
+  .organ-switcher-head {
+    display: none;
+  }
   .telemetry-panel {
     display: none;
   }

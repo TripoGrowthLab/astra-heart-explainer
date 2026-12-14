@@ -2,17 +2,56 @@ import "./style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { ANATOMY_BY_ID, ANATOMY_PARTS, type HeartPartId } from "./data/anatomy";
+import {
+  ANATOMY_BY_ID,
+  ORGAN_META,
+  PARTS_BY_ORGAN,
+  type AnatomyPartId,
+  type OrganId,
+} from "./data/anatomy";
 import { VoiceNarrator, type NarrationLang } from "./audio/narrator";
-import { createPureAstraHeart, type ProceduralHeartRig } from "./scene/pureAstraHeart";
-import { loadTripoSegmentedHeart, type TripoHeartRig } from "./scene/tripoHeart";
+import { createPureAstraBrain } from "./scene/pureAstraBrain";
+import { loadTripoSegmentedBrain } from "./scene/tripoBrain";
+import { createPureAstraHeart } from "./scene/pureAstraHeart";
+import { loadTripoSegmentedHeart } from "./scene/tripoHeart";
 
 type ViewMode = "tripo" | "astra";
+
+interface GenericPartHandle {
+  id: AnatomyPartId;
+  meshGroup: THREE.Group;
+  basePosition: THREE.Vector3;
+  explodeOffset: THREE.Vector3;
+  anchorLocal: THREE.Vector3;
+}
+
+interface GenericOrganRig {
+  root: THREE.Group;
+  parts: GenericPartHandle[];
+  triangleCount: number;
+  rawPartCount?: number;
+  partTriangles?: Partial<Record<AnatomyPartId, number>>;
+  setExplode: (t: number) => void;
+  setPulse: (timeSec: number, enabled: boolean, explodeT: number) => void;
+  setHighlight: (selectedId: string | null) => void;
+}
+
+interface OrganRigPair {
+  tripo: GenericOrganRig;
+  astra: GenericOrganRig;
+  tripoTextureLabel: string;
+  tripoPipelineLabel: string;
+  astraExplodeScale: number;
+}
 
 // ---------- DOM References ----------
 const canvas = document.getElementById("viewport") as HTMLCanvasElement;
 const calloutSvg = document.getElementById("callout-svg") as unknown as SVGSVGElement;
 const calloutLayer = document.getElementById("callout-layer") as HTMLDivElement;
+
+const brandOrganEl = document.getElementById("brand-organ") as HTMLSpanElement;
+const btnOrganBrain = document.getElementById("btn-organ-brain") as HTMLButtonElement;
+const btnOrganHeart = document.getElementById("btn-organ-heart") as HTMLButtonElement;
 
 const btnModeTripo = document.getElementById("btn-mode-tripo") as HTMLButtonElement;
 const btnModeAstra = document.getElementById("btn-mode-astra") as HTMLButtonElement;
@@ -50,22 +89,21 @@ const loadingOverlay = document.getElementById("loading-overlay") as HTMLDivElem
 const loaderSub = document.getElementById("loader-sub") as HTMLDivElement;
 
 // ---------- App State ----------
+let activeOrgan: OrganId = "brain";
 let viewMode: ViewMode = "tripo";
 let lang: NarrationLang = "en";
 let explodeTarget = 0;
 let explodeCurrent = 0;
-let selectedPartId: HeartPartId | null = null;
+let selectedPartId: AnatomyPartId | null = null;
 let pulseEnabled = true;
 let labelsVisible = true;
 let autoTourActive = false;
 let autoTourIndex = 0;
 
-let tripoRig: TripoHeartRig | null = null;
-let astraRig: ProceduralHeartRig | null = null;
+const organPairs: Partial<Record<OrganId, OrganRigPair>> = {};
+const organLoadPromises: Partial<Record<OrganId, Promise<OrganRigPair>>> = {};
 
 // Camera smooth lerp target
-const DEFAULT_CAM_POS = new THREE.Vector3(0.18, 1.14, 3.45);
-const DEFAULT_TARGET = new THREE.Vector3(0, 0.94, 0);
 let camGoalPos: THREE.Vector3 | null = null;
 let camGoalTarget: THREE.Vector3 | null = null;
 
@@ -90,17 +128,16 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.05, 40);
-camera.position.copy(DEFAULT_CAM_POS);
+camera.position.set(...ORGAN_META.brain.defaultCamPos);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
 controls.minDistance = 1.35;
-controls.maxDistance = 6.2;
+controls.maxDistance = 6.4;
 controls.maxPolarAngle = Math.PI * 0.62;
-controls.target.copy(DEFAULT_TARGET);
+controls.target.set(...ORGAN_META.brain.defaultCamTarget);
 controls.addEventListener("start", () => {
-  // User grabbed camera -> cancel automatic camera fly-to
   camGoalPos = null;
   camGoalTarget = null;
 });
@@ -109,14 +146,14 @@ controls.addEventListener("start", () => {
 const hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x111525, 0.85);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xfff4ea, 2.1);
+const keyLight = new THREE.DirectionalLight(0xfff4ea, 2.15);
 keyLight.position.set(2.6, 4.2, 3.5);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.near = 1;
 keyLight.shadow.camera.far = 12;
-keyLight.shadow.camera.left = -2.2;
-keyLight.shadow.camera.right = 2.2;
+keyLight.shadow.camera.left = -2.4;
+keyLight.shadow.camera.right = 2.4;
 keyLight.shadow.camera.top = 2.6;
 keyLight.shadow.camera.bottom = -1.2;
 keyLight.shadow.bias = -0.0005;
@@ -126,7 +163,7 @@ const rimLight = new THREE.DirectionalLight(0x52a8ff, 1.35);
 rimLight.position.set(-3.2, 2.4, -2.6);
 scene.add(rimLight);
 
-const warmFill = new THREE.PointLight(0xff4d6d, 1.1, 8);
+const warmFill = new THREE.PointLight(0xff4d6d, 1.05, 8);
 warmFill.position.set(1.8, 0.55, 1.8);
 scene.add(warmFill);
 
@@ -178,22 +215,103 @@ function updateSpeakButtonLabel(speaking: boolean): void {
   }
 }
 
+// ---------- Organ Rig Helpers ----------
+function currentPair(): OrganRigPair | null {
+  return organPairs[activeOrgan] ?? null;
+}
+
+function activeRig(): GenericOrganRig | null {
+  const pair = currentPair();
+  if (!pair) return null;
+  return viewMode === "tripo" ? pair.tripo : pair.astra;
+}
+
+function syncRigVisibility(): void {
+  (["brain", "heart"] as OrganId[]).forEach((org) => {
+    const pair = organPairs[org];
+    if (!pair) return;
+    const isActiveOrg = org === activeOrgan;
+    pair.tripo.root.visible = isActiveOrg && viewMode === "tripo";
+    pair.astra.root.visible = isActiveOrg && viewMode === "astra";
+  });
+}
+
+async function ensureOrganLoaded(organ: OrganId, onStatus?: (msg: string) => void): Promise<OrganRigPair> {
+  if (organPairs[organ]) return organPairs[organ]!;
+  if (organLoadPromises[organ]) return organLoadPromises[organ]!;
+
+  const promise = (async (): Promise<OrganRigPair> => {
+    if (organ === "brain") {
+      onStatus?.("Building Pure GPT-6.3 Astra procedural brain (157k tris)…");
+      const astra = createPureAstraBrain();
+      astra.root.visible = false;
+      scene.add(astra.root);
+
+      onStatus?.("Downloading Tripo segmented brain & limbic core (6.3 MB)…");
+      const tripo = await loadTripoSegmentedBrain(
+        "./models/brain-segmented.glb",
+        "./models/brain-limbic.glb",
+        (pct) => onStatus?.(`Loading Tripo segmented brain… ${pct}%`)
+      );
+      tripo.root.visible = false;
+      scene.add(tripo.root);
+
+      const pair: OrganRigPair = {
+        tripo,
+        astra,
+        tripoTextureLabel: "PBR WebP (6.6 MB)",
+        tripoPipelineLabel: "Astra + Tripo v2",
+        astraExplodeScale: 0.92,
+      };
+      organPairs.brain = pair;
+      return pair;
+    } else {
+      onStatus?.("Building Pure GPT-6.3 Astra procedural heart (111k tris)…");
+      const astra = createPureAstraHeart();
+      astra.root.visible = false;
+      scene.add(astra.root);
+
+      onStatus?.("Downloading Tripo segmented heart (5.0 MB)…");
+      const tripo = await loadTripoSegmentedHeart("./models/heart-segmented.glb", (pct) =>
+        onStatus?.(`Loading Tripo segmented heart… ${pct}%`)
+      );
+      tripo.root.visible = false;
+      scene.add(tripo.root);
+
+      const pair: OrganRigPair = {
+        tripo,
+        astra,
+        tripoTextureLabel: "PBR WebP (5.0 MB)",
+        tripoPipelineLabel: "Astra + Tripo v2",
+        astraExplodeScale: 0.72,
+      };
+      organPairs.heart = pair;
+      return pair;
+    }
+  })();
+
+  organLoadPromises[organ] = promise;
+  return promise;
+}
+
 // ---------- Dynamic Callout DOM & SVG ----------
 interface CalloutUiItem {
-  id: HeartPartId;
+  id: AnatomyPartId;
   pill: HTMLButtonElement;
   labelSpan: HTMLSpanElement;
 }
 
-const calloutItems = new Map<HeartPartId, CalloutUiItem>();
-const chipButtons = new Map<HeartPartId, HTMLButtonElement>();
+const calloutItems = new Map<AnatomyPartId, CalloutUiItem>();
+const chipButtons = new Map<AnatomyPartId, HTMLButtonElement>();
 
 function buildPartControls(): void {
   calloutLayer.innerHTML = "";
   partChipsContainer.innerHTML = "";
+  calloutItems.clear();
+  chipButtons.clear();
 
-  for (const spec of ANATOMY_PARTS) {
-    // 3D Callout pill
+  const specs = PARTS_BY_ORGAN[activeOrgan];
+  for (const spec of specs) {
     const pill = document.createElement("button");
     pill.className = "callout-pill";
     pill.style.setProperty("--accent", spec.accentHex);
@@ -205,7 +323,7 @@ function buildPartControls(): void {
     idx.className = "callout-idx";
     idx.textContent = `0${spec.order}`;
     const labelSpan = document.createElement("span");
-    labelSpan.textContent = spec.labelEn;
+    labelSpan.textContent = lang === "en" ? spec.labelEn : spec.labelZh;
 
     pill.append(dot, idx, labelSpan);
     pill.addEventListener("click", (e) => {
@@ -216,10 +334,9 @@ function buildPartControls(): void {
     calloutLayer.appendChild(pill);
     calloutItems.set(spec.id, { id: spec.id, pill, labelSpan });
 
-    // Right-panel chip
     const chip = document.createElement("button");
     chip.className = "part-chip";
-    chip.textContent = spec.labelEn;
+    chip.textContent = lang === "en" ? spec.labelEn : spec.labelZh;
     chip.addEventListener("click", () => {
       stopAutoTour();
       selectPart(spec.id, true);
@@ -229,31 +346,40 @@ function buildPartControls(): void {
   }
 }
 
-function activeRig(): ProceduralHeartRig | null {
-  return viewMode === "tripo" ? tripoRig : astraRig;
+function getPartTriangles(partId: AnatomyPartId): number {
+  const rig = activeRig();
+  if (!rig) return 0;
+  const cached = rig.partTriangles?.[partId];
+  if (cached !== undefined) return cached;
+
+  const handle = rig.parts.find((p) => p.id === partId);
+  if (!handle) return 0;
+  let tris = 0;
+  handle.meshGroup.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      const g = child.geometry;
+      tris += g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
+    }
+  });
+  return Math.round(tris);
 }
 
-function getPartTriangles(partId: HeartPartId): number {
-  if (viewMode === "tripo" && tripoRig) {
-    return tripoRig.partTriangles[partId] ?? 0;
-  }
-  if (viewMode === "astra" && astraRig) {
-    const handle = astraRig.parts.find((p) => p.id === partId);
-    if (!handle) return 0;
-    let tris = 0;
-    handle.meshGroup.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        const g = child.geometry;
-        tris += g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
-      }
-    });
-    return Math.round(tris);
-  }
-  return 0;
+function updateOrganChrome(): void {
+  const meta = ORGAN_META[activeOrgan];
+  brandOrganEl.textContent = lang === "en" ? meta.titleEn : meta.titleZh;
+  btnOrganBrain.classList.toggle("active", activeOrgan === "brain");
+  btnOrganBrain.setAttribute("aria-selected", String(activeOrgan === "brain"));
+  btnOrganHeart.classList.toggle("active", activeOrgan === "heart");
+  btnOrganHeart.setAttribute("aria-selected", String(activeOrgan === "heart"));
+  btnPulse.textContent = meta.pulseButtonLabel;
+  btnPulse.title = meta.pulseTitle;
 }
 
 function updateTelemetryPanel(): void {
   const isTripo = viewMode === "tripo";
+  const meta = ORGAN_META[activeOrgan];
+  const pair = currentPair();
+
   btnModeTripo.classList.toggle("active", isTripo);
   btnModeTripo.setAttribute("aria-selected", String(isTripo));
   btnModeAstra.classList.toggle("active", !isTripo);
@@ -261,56 +387,49 @@ function updateTelemetryPanel(): void {
 
   ringMat.color.setHex(isTripo ? 0x38e2a6 : 0xf59e0b);
 
-  if (isTripo && tripoRig) {
+  if (isTripo && pair) {
     telemetryModeTag.textContent = "TRIPO SEGMENTED";
     telemetryModeTag.className = "telemetry-tag tag-tripo";
-    statTris.textContent = tripoRig.triangleCount.toLocaleString();
-    statParts.textContent = `${tripoRig.rawPartCount} → 7 groups`;
-    statTex.textContent = "PBR WebP (5.0 MB)";
-    statPipe.textContent = "Astra + Tripo v2";
-    telemetryVerdict.textContent =
-      lang === "en"
-        ? "GPT-6.3 Astra built the interactive exploded-view app, dynamic 3D callouts & voice tour. Tripo generated and semantically segmented the museum-grade anatomy."
-        : "GPT-6.3 Astra 编写整套爆炸图交互、动态 3D 引线与语音导览；Tripo 生成并语义分件出真实高精度解剖心脏。";
-  } else if (astraRig) {
+    statTris.textContent = pair.tripo.triangleCount.toLocaleString();
+    statParts.textContent = `${pair.tripo.rawPartCount ?? 7} → 7 groups`;
+    statTex.textContent = pair.tripoTextureLabel;
+    statPipe.textContent = pair.tripoPipelineLabel;
+    telemetryVerdict.textContent = lang === "en" ? meta.tripoVerdictEn : meta.tripoVerdictZh;
+  } else if (pair) {
     telemetryModeTag.textContent = "PURE CODE BASELINE";
     telemetryModeTag.className = "telemetry-tag tag-astra";
-    statTris.textContent = astraRig.triangleCount.toLocaleString();
+    statTris.textContent = pair.astra.triangleCount.toLocaleString();
     statParts.textContent = "7 procedural";
     statTex.textContent = "Vertex + Canvas";
     statPipe.textContent = "GPT-6.3 Astra only";
-    telemetryVerdict.textContent =
-      lang === "en"
-        ? "Zero strawman: genuinely authored by GPT-6.3 Astra in pure Three.js code (111k procedural triangles). Great engineering—yet organic muscle fibers & vessel anatomy still show procedural limits."
-        : "零稻草人对照：由 GPT-6.3 Astra 本尊纯 Three.js 代码手写（11.1 万面）。代码工程力极强，但有机肌理与精细解剖细节仍受程序化几何上限约束。";
+    telemetryVerdict.textContent = lang === "en" ? meta.astraVerdictEn : meta.astraVerdictZh;
   }
 }
 
 function updateExplainerPanel(): void {
-  for (const spec of ANATOMY_PARTS) {
+  const meta = ORGAN_META[activeOrgan];
+  const specs = PARTS_BY_ORGAN[activeOrgan];
+  const rig = activeRig();
+
+  for (const spec of specs) {
     const label = lang === "en" ? spec.labelEn : spec.labelZh;
-    calloutItems.get(spec.id)!.labelSpan.textContent = label;
-    const chip = chipButtons.get(spec.id)!;
-    chip.textContent = label;
-    chip.classList.toggle("active", selectedPartId === spec.id);
+    const item = calloutItems.get(spec.id);
+    if (item) item.labelSpan.textContent = label;
+    const chip = chipButtons.get(spec.id);
+    if (chip) {
+      chip.textContent = label;
+      chip.classList.toggle("active", selectedPartId === spec.id);
+    }
   }
 
   if (!selectedPartId) {
     partTagEl.textContent = "00 · OVERVIEW";
-    partTagEl.style.color = "#ff4d6d";
-    partTitleEl.textContent = lang === "en" ? "Anatomical Human Heart" : "高精度人体心脏解剖";
-    partDescEl.innerHTML =
-      lang === "en"
-        ? "Drag the explosion slider to inspect separated chambers and great vessels, or click any structure for guided voice narration. Press <strong>Space</strong> to hot-swap against Pure GPT-6.3 Astra code."
-        : "拖动下方爆炸图滑块展开心脏腔室与大血管，或点击任意解剖部位触发 AI 语音讲解。按 <strong>空格键</strong> 实时切换对比纯 GPT-6.3 Astra 代码版。";
-    partMetricLabelEl.textContent = lang === "en" ? "Resting Heart Rate" : "静息心率";
-    partMetricValEl.textContent = "72 BPM";
-    partTrisValEl.textContent =
-      viewMode === "tripo" && tripoRig
-        ? `${tripoRig.triangleCount.toLocaleString()} tris`
-        : astraRig
-          ? `${astraRig.triangleCount.toLocaleString()} tris`
-          : "—";
+    partTagEl.style.color = meta.accentHex;
+    partTitleEl.textContent = lang === "en" ? meta.overviewTitleEn : meta.overviewTitleZh;
+    partDescEl.innerHTML = lang === "en" ? meta.overviewDescEn : meta.overviewDescZh;
+    partMetricLabelEl.textContent = lang === "en" ? meta.overviewMetricLabelEn : meta.overviewMetricLabelZh;
+    partMetricValEl.textContent = meta.overviewMetricVal;
+    partTrisValEl.textContent = rig ? `${rig.triangleCount.toLocaleString()} tris` : "—";
     btnCloseFocus.classList.add("hidden");
   } else {
     const spec = ANATOMY_BY_ID[selectedPartId];
@@ -326,11 +445,57 @@ function updateExplainerPanel(): void {
   updateSpeakButtonLabel(voiceWave.classList.contains("speaking"));
 }
 
+async function setOrgan(next: OrganId, immediate = false): Promise<void> {
+  if (activeOrgan === next && organPairs[next]) return;
+  stopAutoTour();
+  narrator.stop();
+
+  const needsLoad = !organPairs[next];
+  if (needsLoad) {
+    loadingOverlay.classList.remove("hidden");
+    loaderSub.textContent = `Loading ${ORGAN_META[next].titleEn}…`;
+  }
+
+  await ensureOrganLoaded(next, (msg) => {
+    loaderSub.textContent = msg;
+  });
+
+  activeOrgan = next;
+  selectedPartId = null;
+  buildPartControls();
+  syncRigVisibility();
+
+  const pair = currentPair()!;
+  pair.tripo.setHighlight(null);
+  pair.astra.setHighlight(null);
+  pair.tripo.setExplode(explodeCurrent);
+  pair.astra.setExplode(explodeCurrent * pair.astraExplodeScale);
+
+  const meta = ORGAN_META[activeOrgan];
+  if (immediate) {
+    camGoalPos = null;
+    camGoalTarget = null;
+    camera.position.set(...meta.defaultCamPos);
+    controls.target.set(...meta.defaultCamTarget);
+    controls.update();
+  } else {
+    camGoalPos = new THREE.Vector3(...meta.defaultCamPos);
+    camGoalTarget = new THREE.Vector3(...meta.defaultCamTarget);
+  }
+
+  updateOrganChrome();
+  updateTelemetryPanel();
+  updateExplainerPanel();
+
+  if (needsLoad) {
+    loadingOverlay.classList.add("hidden");
+  }
+}
+
 function setMode(next: ViewMode): void {
   if (viewMode === next) return;
   viewMode = next;
-  if (tripoRig) tripoRig.root.visible = viewMode === "tripo";
-  if (astraRig) astraRig.root.visible = viewMode === "astra";
+  syncRigVisibility();
   activeRig()?.setHighlight(selectedPartId);
   updateTelemetryPanel();
   updateExplainerPanel();
@@ -351,7 +516,7 @@ function setExplodeTarget(t: number): void {
         : "一键爆炸拆解";
 }
 
-function focusCameraOnPart(partId: HeartPartId): void {
+function focusCameraOnPart(partId: AnatomyPartId): void {
   const rig = activeRig();
   if (!rig) return;
   const handle = rig.parts.find((p) => p.id === partId);
@@ -366,16 +531,17 @@ function focusCameraOnPart(partId: HeartPartId): void {
   camGoalPos = worldAnchor.clone().add(new THREE.Vector3(ox, oy, oz));
 }
 
-function selectPart(partId: HeartPartId | null, speakNow: boolean, onNarrationDone?: () => void): void {
+function selectPart(partId: AnatomyPartId | null, speakNow: boolean, onNarrationDone?: () => void): void {
   selectedPartId = partId;
-  tripoRig?.setHighlight(selectedPartId);
-  astraRig?.setHighlight(selectedPartId);
+  const pair = currentPair();
+  pair?.tripo.setHighlight(selectedPartId);
+  pair?.astra.setHighlight(selectedPartId);
   updateExplainerPanel();
 
   if (partId) {
-    // Gently explode to at least 55% so separated anatomy is unmistakable when inspecting a part
-    if (explodeTarget < 0.55) {
-      setExplodeTarget(0.68);
+    const minExplode = partId === "limbic_core" ? 0.85 : 0.65;
+    if (explodeTarget < minExplode) {
+      setExplodeTarget(minExplode);
     }
     focusCameraOnPart(partId);
     if (speakNow) {
@@ -384,8 +550,9 @@ function selectPart(partId: HeartPartId | null, speakNow: boolean, onNarrationDo
     }
   } else {
     narrator.stop();
-    camGoalPos = DEFAULT_CAM_POS.clone();
-    camGoalTarget = DEFAULT_TARGET.clone();
+    const meta = ORGAN_META[activeOrgan];
+    camGoalPos = new THREE.Vector3(...meta.defaultCamPos);
+    camGoalTarget = new THREE.Vector3(...meta.defaultCamTarget);
   }
 }
 
@@ -393,16 +560,17 @@ function startAutoTour(): void {
   autoTourActive = true;
   autoTourIndex = 0;
   btnTour.classList.add("active");
-  setExplodeTarget(0.82);
+  setExplodeTarget(0.86);
 
+  const specs = PARTS_BY_ORGAN[activeOrgan];
   const stepTour = () => {
     if (!autoTourActive) return;
-    if (autoTourIndex >= ANATOMY_PARTS.length) {
+    if (autoTourIndex >= specs.length) {
       stopAutoTour();
       selectPart(null, false);
       return;
     }
-    const spec = ANATOMY_PARTS[autoTourIndex++]!;
+    const spec = specs[autoTourIndex++]!;
     selectPart(spec.id, true, () => {
       if (autoTourActive) stepTour();
     });
@@ -434,7 +602,7 @@ function updateCallouts(): void {
   const cx = w * 0.5;
 
   interface Projected {
-    id: HeartPartId;
+    id: AnatomyPartId;
     ax: number;
     ay: number;
     lx: number;
@@ -448,6 +616,8 @@ function updateCallouts(): void {
 
   for (const handle of rig.parts) {
     const spec = ANATOMY_BY_ID[handle.id];
+    if (!spec || !calloutItems.has(handle.id)) continue;
+
     projVec.copy(handle.anchorLocal);
     handle.meshGroup.localToWorld(projVec);
     projVec.project(camera);
@@ -456,14 +626,14 @@ function updateCallouts(): void {
     const ay = (-projVec.y * 0.5 + 0.5) * h;
 
     const side: "left" | "right" = ax < cx ? "left" : "right";
-    const spreadX = Math.min(245, w * 0.21);
-    const lx = side === "left" ? Math.max(118, cx - spreadX) : Math.min(w - 390, cx + spreadX);
+    const leftEdge = w < 980 ? 14 : Math.max(342, cx - Math.min(310, w * 0.25));
+    const rightEdge = w < 980 ? w - 14 : Math.min(w - 364, cx + Math.min(310, w * 0.25));
     const item: Projected = {
       id: handle.id,
       ax,
       ay,
-      lx: w < 980 ? (side === "left" ? 96 : w - 96) : lx,
-      ly: THREE.MathUtils.clamp(ay, 106, h - 132),
+      lx: side === "left" ? leftEdge : rightEdge,
+      ly: THREE.MathUtils.clamp(ay, 102, h - 126),
       side,
       accent: spec.accentHex,
     };
@@ -501,14 +671,18 @@ function updateCallouts(): void {
 
     ui.pill.style.left = `${p.lx}px`;
     ui.pill.style.top = `${p.ly}px`;
+    ui.pill.classList.toggle("side-left", p.side === "left");
+    ui.pill.classList.toggle("side-right", p.side === "right");
     ui.pill.classList.toggle("active", isActive);
     ui.pill.classList.toggle("dimmed", isDimmed);
 
-    const elbowX = p.side === "left" ? p.lx + 64 : p.lx - 64;
+    const pillW = ui.pill.offsetWidth || 130;
+    const innerEdgeX = p.side === "left" ? p.lx + pillW : p.lx - pillW;
+    const elbowX = p.side === "left" ? innerEdgeX + 18 : innerEdgeX - 18;
     const lineOpacity = isDimmed ? 0.16 : isActive ? 0.95 : 0.48;
     const strokeW = isActive ? 2 : 1.25;
     svgParts.push(
-      `<polyline points="${p.ax.toFixed(1)},${p.ay.toFixed(1)} ${elbowX.toFixed(1)},${p.ly.toFixed(1)} ${p.lx.toFixed(1)},${p.ly.toFixed(1)}" fill="none" stroke="${p.accent}" stroke-opacity="${lineOpacity}" stroke-width="${strokeW}" />` +
+      `<polyline points="${p.ax.toFixed(1)},${p.ay.toFixed(1)} ${elbowX.toFixed(1)},${p.ly.toFixed(1)} ${innerEdgeX.toFixed(1)},${p.ly.toFixed(1)}" fill="none" stroke="${p.accent}" stroke-opacity="${lineOpacity}" stroke-width="${strokeW}" />` +
         `<circle cx="${p.ax.toFixed(1)}" cy="${p.ay.toFixed(1)}" r="${isActive ? 4.5 : 3}" fill="${p.accent}" fill-opacity="${isDimmed ? 0.25 : 0.95}" />`
     );
   }
@@ -527,7 +701,7 @@ canvas.addEventListener("pointerdown", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   const dx = e.clientX - pointerDownPos.x;
   const dy = e.clientY - pointerDownPos.y;
-  if (dx * dx + dy * dy > 25) return; // Ignore orbit drags
+  if (dx * dx + dy * dy > 25) return;
 
   const rig = activeRig();
   if (!rig) return;
@@ -541,7 +715,7 @@ canvas.addEventListener("pointerup", (e) => {
     while (curr && !curr.userData.partId) {
       curr = curr.parent;
     }
-    const foundId = curr?.userData.partId as HeartPartId | undefined;
+    const foundId = curr?.userData.partId as AnatomyPartId | undefined;
     if (foundId) {
       stopAutoTour();
       selectPart(foundId, true);
@@ -550,6 +724,13 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 // ---------- UI Event Bindings ----------
+btnOrganBrain.addEventListener("click", () => {
+  void setOrgan("brain");
+});
+btnOrganHeart.addEventListener("click", () => {
+  void setOrgan("heart");
+});
+
 btnModeTripo.addEventListener("click", () => setMode("tripo"));
 btnModeAstra.addEventListener("click", () => setMode("astra"));
 
@@ -557,6 +738,7 @@ btnLang.addEventListener("click", () => {
   lang = lang === "en" ? "zh" : "en";
   narrator.setLang(lang);
   narrator.stop();
+  updateOrganChrome();
   updateTelemetryPanel();
   updateExplainerPanel();
   setExplodeTarget(explodeTarget);
@@ -613,11 +795,8 @@ btnSpeak.addEventListener("click", () => {
     const spec = ANATOMY_BY_ID[selectedPartId];
     narrator.speak(selectedPartId, spec.narrationEn, spec.narrationZh);
   } else {
-    narrator.speak(
-      "overview",
-      "This interactive exhibit compares a purely procedural Three.js human heart authored by GPT-6.3 Astra against a semantically segmented anatomical mesh created with Tripo. Drag the explosion slider or click any vessel to explore.",
-      "本互动展厅实时对比由 GPT-6.3 Astra 纯 Three.js 代码手写的人体心脏，与 Tripo 生成并语义分件的高精度解剖模型。拖动底部滑块展开爆炸图，或点击任意大血管听取拆解讲解。"
-    );
+    const meta = ORGAN_META[activeOrgan];
+    narrator.speak(`overview_${activeOrgan}`, meta.overviewNarrationEn, meta.overviewNarrationZh);
   }
 });
 
@@ -628,9 +807,14 @@ btnMute.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && document.activeElement?.tagName !== "INPUT") {
+  if (document.activeElement?.tagName === "INPUT") return;
+  if (e.code === "Space") {
     e.preventDefault();
     setMode(viewMode === "tripo" ? "astra" : "tripo");
+  } else if (e.code === "Digit1") {
+    void setOrgan("brain");
+  } else if (e.code === "Digit2") {
+    void setOrgan("heart");
   } else if (e.code === "Escape") {
     stopAutoTour();
     selectPart(null, false);
@@ -643,26 +827,35 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Expose deterministic QA hooks for automated visual verification
+// Expose deterministic QA hooks for automated visual verification & video capture
+interface ExplainerApi {
+  setOrgan: (organ: OrganId) => Promise<void>;
+  setMode: (m: ViewMode) => void;
+  setExplodeImmediate: (t: number) => void;
+  selectPart: (id: AnatomyPartId | null) => void;
+  setCamera: (pos: [number, number, number], target: [number, number, number]) => void;
+  setLabelsVisible: (v: boolean) => void;
+  isReady: () => boolean;
+}
+
 declare global {
   interface Window {
-    __HEART_APP__?: {
-      setMode: (m: ViewMode) => void;
-      setExplodeImmediate: (t: number) => void;
-      selectPart: (id: HeartPartId | null) => void;
-      setCamera: (pos: [number, number, number], target: [number, number, number]) => void;
-      isReady: () => boolean;
-    };
+    __EXPLAINER_APP__?: ExplainerApi;
+    __HEART_APP__?: ExplainerApi;
   }
 }
 
-window.__HEART_APP__ = {
+const api: ExplainerApi = {
+  setOrgan: (organ) => setOrgan(organ, true),
   setMode: (m) => setMode(m),
   setExplodeImmediate: (t) => {
     setExplodeTarget(t);
     explodeCurrent = explodeTarget;
-    tripoRig?.setExplode(explodeCurrent);
-    astraRig?.setExplode(explodeCurrent * 0.72);
+    const pair = currentPair();
+    if (pair) {
+      pair.tripo.setExplode(explodeCurrent);
+      pair.astra.setExplode(explodeCurrent * pair.astraExplodeScale);
+    }
   },
   selectPart: (id) => selectPart(id, false),
   setCamera: (pos, target) => {
@@ -672,8 +865,15 @@ window.__HEART_APP__ = {
     controls.target.set(...target);
     controls.update();
   },
-  isReady: () => Boolean(tripoRig && astraRig),
+  setLabelsVisible: (v) => {
+    labelsVisible = v;
+    btnLabels.classList.toggle("active", labelsVisible);
+  },
+  isReady: () => Boolean(currentPair()),
 };
+
+window.__EXPLAINER_APP__ = api;
+window.__HEART_APP__ = api;
 
 // ---------- Animation Loop ----------
 const clock = new THREE.Clock();
@@ -686,12 +886,13 @@ function animate(): void {
   explodeCurrent = THREE.MathUtils.lerp(explodeCurrent, explodeTarget, 1 - Math.exp(-8 * dt));
   if (Math.abs(explodeCurrent - explodeTarget) < 0.001) explodeCurrent = explodeTarget;
 
-  tripoRig?.setExplode(explodeCurrent);
-  // Keep procedural heart explosion neatly framed inside HUD bounds
-  astraRig?.setExplode(explodeCurrent * 0.72);
-
-  tripoRig?.setPulse(elapsed, pulseEnabled, explodeCurrent);
-  astraRig?.setPulse(elapsed, pulseEnabled, explodeCurrent);
+  const pair = currentPair();
+  if (pair) {
+    pair.tripo.setExplode(explodeCurrent);
+    pair.astra.setExplode(explodeCurrent * pair.astraExplodeScale);
+    pair.tripo.setPulse(elapsed, pulseEnabled, explodeCurrent);
+    pair.astra.setPulse(elapsed, pulseEnabled, explodeCurrent);
+  }
 
   if (camGoalPos && camGoalTarget) {
     const alpha = 1 - Math.exp(-5.5 * dt);
@@ -710,29 +911,32 @@ function animate(): void {
 
 // ---------- Bootstrap ----------
 async function init(): Promise<void> {
+  // Support ?organ=heart deep-link while defaulting to Human Brain
+  const params = new URLSearchParams(window.location.search);
+  const initialOrgan: OrganId = params.get("organ") === "heart" ? "heart" : "brain";
+  activeOrgan = initialOrgan;
+
   buildPartControls();
+  updateOrganChrome();
   animate();
 
-  loaderSub.textContent = "Building Pure GPT-6.3 Astra procedural baseline…";
-  astraRig = createPureAstraHeart();
-  astraRig.root.visible = false;
-  scene.add(astraRig.root);
-
-  loaderSub.textContent = "Downloading Tripo segmented heart (5.0 MB)…";
-  tripoRig = await loadTripoSegmentedHeart("./models/heart-segmented.glb", (pct) => {
-    loaderSub.textContent = `Loading Tripo segmented heart… ${pct}%`;
+  await ensureOrganLoaded(initialOrgan, (msg) => {
+    loaderSub.textContent = msg;
   });
-  tripoRig.root.visible = true;
-  scene.add(tripoRig.root);
 
+  const meta = ORGAN_META[activeOrgan];
+  camera.position.set(...meta.defaultCamPos);
+  controls.target.set(...meta.defaultCamTarget);
+  controls.update();
+
+  syncRigVisibility();
   updateTelemetryPanel();
   updateExplainerPanel();
 
   loadingOverlay.classList.add("hidden");
-  window.setTimeout(() => loadingOverlay.remove(), 400);
 }
 
 init().catch((err) => {
-  console.error("Failed to initialize heart explainer:", err);
+  console.error("Failed to initialize anatomy explainer:", err);
   loaderSub.textContent = `Load error: ${err instanceof Error ? err.message : String(err)}`;
 });

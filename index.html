@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Human Heart 3D Exploded Explainer — GPT-6.3 Astra × Tripo</title>
+    <title>Human Brain &amp; Heart 3D Exploded Explainer — GPT-6.3 Astra × Tripo</title>
     <meta
       name="description"
-      content="Interactive 3D anatomical human heart exploded-view & voice explainer comparing Pure GPT-6.3 Astra procedural Three.js code vs GPT-6.3 Astra + Tripo segmented 3D anatomy."
+      content="Interactive 3D anatomical Human Brain & Human Heart exploded-view explainer comparing Pure GPT-6.3 Astra procedural Three.js code vs GPT-6.3 Astra + Tripo segmented 3D anatomy."
     />
     <link
       rel="icon"
@@ -29,7 +29,7 @@
             <span class="pulse-dot"></span>
             INTERACTIVE 3D ANATOMY EXPLODER
           </div>
-          <h1 class="brand-title">Human Heart · <em>Astra × Tripo</em></h1>
+          <h1 class="brand-title"><span id="brand-organ">Human Brain</span> · <em>Astra × Tripo</em></h1>
         </div>
 
         <div class="mode-switcher" role="tablist" aria-label="Geometry source mode">
@@ -58,6 +58,24 @@
           </a>
         </div>
       </header>
+
+      <!-- Left Specimen Difficulty Ladder (Brain / Heart) -->
+      <nav class="organ-switcher" aria-label="Anatomical specimen">
+        <div class="organ-switcher-head">
+          <span class="panel-kicker">SPECIMEN LADDER</span>
+          <span class="organ-hint">HEART → BRAIN</span>
+        </div>
+        <div class="organ-tabs" role="tablist">
+          <button id="btn-organ-brain" class="organ-tab active" role="tab" aria-selected="true" title="Press 1 for Human Brain">
+            <span class="organ-tab-name">Brain</span>
+            <span class="organ-diff diff-hard">ORGANIC MAX</span>
+          </button>
+          <button id="btn-organ-heart" class="organ-tab" role="tab" aria-selected="false" title="Press 2 for Human Heart">
+            <span class="organ-tab-name">Heart</span>
+            <span class="organ-diff diff-base">TUBULAR</span>
+          </button>
+        </div>
+      </nav>
 
       <!-- Left Telemetry & Comparison Card -->
       <aside class="telemetry-panel">
@@ -98,15 +116,15 @@
           <span id="part-tag" class="part-tag">00 · OVERVIEW</span>
           <button id="btn-close-focus" class="clear-btn hidden" title="Reset camera & selection">Reset ✕</button>
         </div>
-        <h2 id="part-title" class="part-title">Anatomical Human Heart</h2>
+        <h2 id="part-title" class="part-title">Anatomical Human Brain</h2>
         <p id="part-desc" class="part-desc">
-          Drag the explosion slider to inspect separated anatomical chambers and great vessels, or click any structure to trigger voice narration. Press <strong>Space</strong> to compare against Pure GPT-6.3 Astra procedural geometry.
+          Drag the explosion slider to peel apart cortical lobes and expose the deep corpus callosum &amp; hippocampus, or click any structure for guided narration. Press <strong>Space</strong> to hot-swap against Pure GPT-6.3 Astra code.
         </p>
 
         <div class="part-meta-row">
           <div class="meta-box">
-            <span id="part-metric-label" class="meta-label">Resting Heart Rate</span>
-            <strong id="part-metric-val" class="meta-value">72 BPM</strong>
+            <span id="part-metric-label" class="meta-label">Cortical Neurons</span>
+            <strong id="part-metric-val" class="meta-value">~86 Billion</strong>
           </div>
           <div class="meta-box">
             <span class="meta-label">Part Mesh</span>
@@ -143,7 +161,7 @@
 
         <div class="dock-toggles">
           <button id="btn-tour" class="dock-btn" title="Auto-guided voice tour through all parts">✦ Auto Tour</button>
-          <button id="btn-pulse" class="dock-btn active" title="Toggle 72 BPM cardiac pulse">♥ 72 BPM</button>
+          <button id="btn-pulse" class="dock-btn active" title="Toggle subtle physiological pulse">≈ Neural Pulse</button>
           <button id="btn-labels" class="dock-btn active" title="Toggle 3D callout arrows">⌖ Callouts</button>
         </div>
       </footer>
