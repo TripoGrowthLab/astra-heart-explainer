@@ -5,3 +5,5 @@ raw-assets/
 *.log
 .env
 .env.*
+demo-*.mp4
+scripts/render-video.mjs

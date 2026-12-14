@@ -1,0 +1,251 @@
+{
+  "title": "Human Heart 3D Exploded Explainer — GPT-6.3 Astra × Tripo",
+  "scenes": [
+    {
+      "id": "s1_hook",
+      "duration_s": 7,
+      "caption": "Astra built the app. Tripo sculpted the heart.",
+      "narration": "GPT-6.3 Astra built this interactive 3D anatomy app. Tripo sculpted and segmented the human heart beating inside it.",
+      "mode": "tripo",
+      "swap_midway_to": null,
+      "explode_from": 0,
+      "explode_to": 0,
+      "select_part": null,
+      "cam_from": [
+        0.52,
+        1.14,
+        3.65
+      ],
+      "cam_to": [
+        -0.35,
+        1.19,
+        3.66
+      ],
+      "target_from": [
+        0,
+        0.94,
+        0
+      ],
+      "target_to": [
+        0,
+        0.94,
+        0
+      ]
+    },
+    {
+      "id": "s2_explode",
+      "duration_s": 8,
+      "caption": "24 parts. 7 anatomical structures.",
+      "narration": "Watch one heartbeat come apart. Tripo segmented the model into twenty-four individual PBR parts, grouped into seven anatomical structures.",
+      "mode": "tripo",
+      "swap_midway_to": null,
+      "explode_from": 0,
+      "explode_to": 0.95,
+      "select_part": null,
+      "cam_from": [
+        -0.35,
+        1.19,
+        3.66
+      ],
+      "cam_to": [
+        -0.76,
+        1.25,
+        4.2
+      ],
+      "target_from": [
+        0,
+        0.94,
+        0
+      ],
+      "target_to": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "s3_spotlight",
+      "duration_s": 8,
+      "caption": "What feeds the heart itself?",
+      "narration": "Follow the aortic arch as it curves overhead. Now trace the coronary vessels that feed the heart muscle itself.",
+      "mode": "tripo",
+      "swap_midway_to": null,
+      "explode_from": 0.95,
+      "explode_to": 0.95,
+      "select_part": "aortic_arch",
+      "cam_from": [
+        -0.76,
+        1.25,
+        4.2
+      ],
+      "cam_to": [
+        0.36,
+        1.16,
+        4.2
+      ],
+      "target_from": [
+        0,
+        1,
+        0
+      ],
+      "target_to": [
+        0,
+        1,
+        0
+      ],
+      "selection_cues": [
+        {
+          "at_s": 4,
+          "select_part": "coronary_vessels"
+        }
+      ]
+    },
+    {
+      "id": "s4_swap",
+      "duration_s": 10,
+      "caption": "Same camera. Same slider. Watch the surface.",
+      "narration": "Astra coded this entire heart from scratch. Over a hundred and eleven thousand triangles. Freeze the view. Now watch Tripo bring out the muscle fibers.",
+      "mode": "tripo",
+      "swap_midway_to": "tripo",
+      "explode_from": 0.95,
+      "explode_to": 0.9,
+      "select_part": null,
+      "cam_from": [
+        0.36,
+        1.16,
+        4.2
+      ],
+      "cam_to": [
+        0.36,
+        1.16,
+        4.2
+      ],
+      "target_from": [
+        0,
+        1,
+        0
+      ],
+      "target_to": [
+        0,
+        1,
+        0
+      ],
+      "mode_cues": [
+        {
+          "at_s": 1.15,
+          "mode": "astra"
+        },
+        {
+          "at_s": 7,
+          "mode": "tripo"
+        }
+      ],
+      "explode_keyframes": [
+        [
+          0,
+          0.95
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          3.3,
+          0
+        ],
+        [
+          6.35,
+          0.9
+        ],
+        [
+          10,
+          0.9
+        ]
+      ]
+    },
+    {
+      "id": "s5_orbit",
+      "duration_s": 6,
+      "caption": "Follow the arrows in 3D.",
+      "narration": "Watch the arrows track each structure as we circle the arch and the branching vessels.",
+      "mode": "tripo",
+      "swap_midway_to": null,
+      "explode_from": 0.9,
+      "explode_to": 0.9,
+      "select_part": null,
+      "cam_from": [
+        0.36,
+        1.16,
+        4.2
+      ],
+      "cam_to": [
+        -0.96,
+        1.31,
+        4.1
+      ],
+      "target_from": [
+        0,
+        1,
+        0
+      ],
+      "target_to": [
+        0,
+        0.99,
+        0
+      ]
+    },
+    {
+      "id": "s6_cta",
+      "duration_s": 6,
+      "caption": "Try the live demo · TripoGrowthLab/vibe-3d-router",
+      "narration": "Explore the live demo, then build your own with Tripo’s open-source Vibe 3D Router.",
+      "mode": "tripo",
+      "swap_midway_to": null,
+      "explode_from": 0.9,
+      "explode_to": 0,
+      "select_part": null,
+      "cam_from": [
+        -0.96,
+        1.31,
+        4.1
+      ],
+      "cam_to": [
+        0.12,
+        1.12,
+        3.62
+      ],
+      "target_from": [
+        0,
+        0.99,
+        0
+      ],
+      "target_to": [
+        0,
+        0.94,
+        0
+      ],
+      "explode_keyframes": [
+        [
+          0,
+          0.9
+        ],
+        [
+          3.6,
+          0
+        ],
+        [
+          6,
+          0
+        ]
+      ],
+      "demo_url": "https://astra-heart-explainer.tripo.page",
+      "install_command": "npx skills add TripoGrowthLab/vibe-3d-router"
+    }
+  ],
+  "playback": {
+    "timebase": "scene-relative seconds",
+    "interpolation": "smoothstep",
+    "explode_keyframes": "[seconds, slider value]",
+    "cue_order": "Apply mode_cues instead of swap_midway_to when present. Apply selection changes once, then setExplodeImmediate and setCamera every frame."
+  }
+}
