@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Human Heart 3D Exploded Explainer — GPT-6.3 Astra × Tripo</title>
+    <meta
+      name="description"
+      content="Interactive 3D anatomical human heart exploded-view & voice explainer comparing Pure GPT-6.3 Astra procedural Three.js code vs GPT-6.3 Astra + Tripo segmented 3D anatomy."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080d18'/%3E%3Cpath d='M16 25.5s-8.5-5.3-8.5-11.4c0-3 2.3-5.1 5-5.1 1.7 0 3 .9 3.5 2.1.5-1.2 1.8-2.1 3.5-2.1 2.7 0 5 2.1 5 5.1 0 6.1-8.5 11.4-8.5 11.4z' fill='%23ff4d6d'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="viewport"></canvas>
+
+      <!-- Dynamic 3D-to-2D SVG callout arrows -->
+      <svg id="callout-svg" class="callout-svg" aria-hidden="true"></svg>
+      <div id="callout-layer" class="callout-layer"></div>
+
+      <!-- Top Header & Mode Switcher -->
+      <header class="top-bar">
+        <div class="brand-block">
+          <div class="brand-eyebrow">
+            <span class="pulse-dot"></span>
+            INTERACTIVE 3D ANATOMY EXPLODER
+          </div>
+          <h1 class="brand-title">Human Heart · <em>Astra × Tripo</em></h1>
+        </div>
+
+        <div class="mode-switcher" role="tablist" aria-label="Geometry source mode">
+          <button id="btn-mode-tripo" class="mode-btn active" role="tab" aria-selected="true">
+            <span class="mode-dot mode-dot-tripo"></span>
+            <span class="mode-label">Astra + Tripo Segmented</span>
+            <span class="mode-badge">H-SERIES</span>
+          </button>
+          <button id="btn-mode-astra" class="mode-btn" role="tab" aria-selected="false">
+            <span class="mode-dot mode-dot-astra"></span>
+            <span class="mode-label">Pure GPT-6.3 Astra Code</span>
+            <span class="mode-badge">THREE.JS</span>
+          </button>
+          <span class="hotkey-pill" title="Press Space to hot-swap models">SPACE</span>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-lang" class="icon-btn" title="Switch Language / 切换语言">EN / 中文</button>
+          <a
+            class="cta-btn"
+            href="https://studio.tripo3d.ai/mcp?utm_source=astra_explainer&utm_medium=demo&utm_campaign=gpt63_astra"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Try Tripo MCP ↗
+          </a>
+        </div>
+      </header>
+
+      <!-- Left Telemetry & Comparison Card -->
+      <aside class="telemetry-panel">
+        <div class="panel-header">
+          <span class="panel-kicker">LIVE GEOMETRY TELEMETRY</span>
+          <span id="telemetry-mode-tag" class="telemetry-tag tag-tripo">TRIPO SEGMENTED</span>
+        </div>
+        <div class="metric-grid">
+          <div class="metric-cell">
+            <span class="metric-label">TRIANGLES</span>
+            <strong id="stat-tris" class="metric-val">—</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">PARTS</span>
+            <strong id="stat-parts" class="metric-val">—</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">TEXTURES</span>
+            <strong id="stat-tex" class="metric-val">—</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">PIPELINE</span>
+            <strong id="stat-pipe" class="metric-val">—</strong>
+          </div>
+        </div>
+        <p id="telemetry-verdict" class="telemetry-verdict">
+          GPT-6.3 Astra wrote the exploded-view app, 3D callout projection &amp; voice tour. Tripo generated &amp; semantically segmented the real anatomical mesh.
+        </p>
+        <div class="skill-strip">
+          <code class="skill-cmd">npx skills add TripoGrowthLab/vibe-3d-router</code>
+          <button id="btn-copy-skill" class="copy-mini-btn">Copy</button>
+        </div>
+      </aside>
+
+      <!-- Right Part Explainer & Voice Panel -->
+      <aside id="explainer-panel" class="explainer-panel">
+        <div class="explainer-top">
+          <span id="part-tag" class="part-tag">00 · OVERVIEW</span>
+          <button id="btn-close-focus" class="clear-btn hidden" title="Reset camera & selection">Reset ✕</button>
+        </div>
+        <h2 id="part-title" class="part-title">Anatomical Human Heart</h2>
+        <p id="part-desc" class="part-desc">
+          Drag the explosion slider to inspect separated anatomical chambers and great vessels, or click any structure to trigger voice narration. Press <strong>Space</strong> to compare against Pure GPT-6.3 Astra procedural geometry.
+        </p>
+
+        <div class="part-meta-row">
+          <div class="meta-box">
+            <span id="part-metric-label" class="meta-label">Resting Heart Rate</span>
+            <strong id="part-metric-val" class="meta-value">72 BPM</strong>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">Part Mesh</span>
+            <strong id="part-tris-val" class="meta-value">All Parts</strong>
+          </div>
+        </div>
+
+        <div class="voice-bar">
+          <button id="btn-speak" class="voice-btn">
+            <span class="voice-icon">▶</span>
+            <span id="btn-speak-label">Narrate Overview</span>
+          </button>
+          <button id="btn-mute" class="icon-btn compact" title="Mute / Unmute voice">🔊</button>
+          <div id="voice-wave" class="voice-wave" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="part-chips" id="part-chips"></div>
+      </aside>
+
+      <!-- Bottom Explode & Tour Dock -->
+      <footer class="control-dock">
+        <button id="btn-explode-toggle" class="dock-primary-btn">Explode View</button>
+
+        <div class="slider-group">
+          <div class="slider-labels">
+            <span>ASSEMBLED</span>
+            <span id="explode-pct" class="mono">0%</span>
+            <span>EXPLODED</span>
+          </div>
+          <input id="explode-slider" type="range" min="0" max="100" value="0" step="1" aria-label="Explosion amount" />
+        </div>
+
+        <div class="dock-toggles">
+          <button id="btn-tour" class="dock-btn" title="Auto-guided voice tour through all parts">✦ Auto Tour</button>
+          <button id="btn-pulse" class="dock-btn active" title="Toggle 72 BPM cardiac pulse">♥ 72 BPM</button>
+          <button id="btn-labels" class="dock-btn active" title="Toggle 3D callout arrows">⌖ Callouts</button>
+        </div>
+      </footer>
+
+      <!-- Loading Overlay -->
+      <div id="loading-overlay" class="loading-overlay">
+        <div class="loader-card">
+          <div class="loader-ring"></div>
+          <div class="loader-title">Loading Segmented 3D Anatomy…</div>
+          <div id="loader-sub" class="loader-sub">Initializing Three.js &amp; PBR Anatomy</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
